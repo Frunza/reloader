@@ -1,0 +1,111 @@
+# deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: my-deployment
+  annotations:
+    reloader.stakater.com/auto: "true"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: my-deployment-app
+  template:
+    metadata:
+      labels:
+        app: my-deployment-app
+    spec:
+      containers:
+      - name: busybox
+        image: busybox
+        command: ["/bin/sh", "-c"]
+        args:
+          - |
+            while true; do              
+              echo "===== CONFIGMAP VALUES ====="
+              echo "VERSION=$VERSION"
+              echo "MAIN_APP_NAME=$MAIN_APP_NAME"
+              echo ""
+              echo "===== SCRIPT FROM CONFIGMAP ====="
+              echo "Execute script:"
+              sh /etc/config/startup.script
+              echo ""
+              echo "===== SECRET VALUES ====="
+              echo "API_KEY=$API_KEY"
+              echo "USERNAME=$USERNAME"
+              echo "PASSWORD=$PASSWORD"
+              echo "SSH_KEY=$SSH_KEY"
+              echo ""
+              echo "===== SECRET MOUNTED AS FILE ====="
+              echo "Contents of /etc/secret/api_key:"
+              cat /etc/secret/api_key
+              echo ""
+              echo "Contents of /etc/secret/username:"
+              cat /etc/secret/username
+              echo ""
+              echo "Contents of /etc/secret/password:"
+              cat /etc/secret/password
+              echo ""
+              echo "Contents of /etc/secret/ssh_key:"
+              cat /etc/secret/ssh_key
+              echo ""
+              sleep 5
+            done
+        securityContext:
+          readOnlyRootFilesystem: true
+        env:
+        # ConfigMap values as environment variables
+        - name: VERSION
+          valueFrom:
+            configMapKeyRef:
+              name: test-config
+              key: version
+        - name: MAIN_APP_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: test-config
+              key: main_app_name
+        
+        # Secret values as environment variables
+        - name: API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: my-secret
+              key: api_key
+        - name: USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: my-secret
+              key: username
+        - name: PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: my-secret
+              key: password
+        - name: SSH_KEY
+          valueFrom:
+            secretKeyRef:
+              name: my-secret
+              key: ssh_key
+        
+        volumeMounts:
+        # ConfigMap mounted as volume
+        - name: test-config-volume
+          mountPath: /etc/config
+          readOnly: true
+        
+        # Secret mounted as volume
+        - name: secret-volume
+          mountPath: /etc/secret
+          readOnly: true
+      
+      volumes:
+      # ConfigMap volume
+      - name: test-config-volume
+        configMap:
+          name: test-config
+      
+      # Secret volume - this will create one file per key in the secret
+      - name: secret-volume
+        secret:
+          secretName: my-secret
